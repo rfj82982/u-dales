@@ -65,8 +65,8 @@ then
 elif [ $system == "gpu" ]
 then
     FC=mpif90
-    NETCDF_DIR=/home/dipanjan/mygpu/netcdf-c-4.9.2/netcdfc
-    NETCDF_FORTRAN_DIR=/home/dipanjan/mygpu/netcdf-fortran-4.6.1/netcdff
+    NETCDF_DIR=/home/rfj82982/Software/opt_nvhpc2409
+    NETCDF_FORTRAN_DIR=/home/rfj82982/Software/opt_nvhpc2409
 
 elif [ $system == "common" ]
 then

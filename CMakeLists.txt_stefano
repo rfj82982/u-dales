@@ -1,0 +1,153 @@
+# uDALES (https://github.com/uDALES/u-dales).
+
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Copyright (C) 2019 the uDALES Team.
+
+cmake_minimum_required(VERSION 3.9)
+project(uDALES Fortran)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+
+if (NOT CMAKE_BUILD_TYPE)
+    message(STATUS "No build type selected, default to Release")
+    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type (default Release)" FORCE)
+endif()
+
+# check that cmake build type is a valid value
+set(CMAKE_CONFIGURATION_TYPES Debug Release)
+if (NOT ${CMAKE_BUILD_TYPE} IN_LIST CMAKE_CONFIGURATION_TYPES)
+  message(FATAL_ERROR "Build type '${CMAKE_BUILD_TYPE}' not supported.")
+endif()
+
+set(SKIP_UPDATE_EXTERNAL_PROJECTS OFF CACHE STRING "Update external projects")
+if (SKIP_UPDATE_EXTERNAL_PROJECTS)
+    message(STATUS "Skipping updating external projects")
+endif()
+
+find_package(MPI REQUIRED)
+
+set(UDALES_DECOMP2D_ARGS "-DBUILD_TARGET=mpi")
+if(CMAKE_Fortran_COMPILER_ID MATCHES "GNU")
+    set(CMAKE_Fortran_FLAGS "-fdefault-real-8 -ffree-line-length-none -ffpe-trap=invalid,zero,overflow -std=f2008 -cpp")
+    set(CMAKE_Fortran_FLAGS_DEBUG "-g -fbacktrace -O0 -finit-real=nan -fcheck=all -Wall -Wextra -Wuninitialized -Warray-bounds -Wconversion")
+    set(CMAKE_Fortran_FLAGS_RELEASE "-O3")
+elseif(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
+    # FIXME: `-heap-arrays 10` required as using Intel Fortran
+    # means they are stored on the stack (by default), whereas GNU Fortran stores
+    # them on the heap (https://github.com/uDALES/u-dales/issues/13).
+    set(CMAKE_Fortran_FLAGS "-r8 -fpe0 -heap-arrays 10 -cpp")
+    set(CMAKE_Fortran_FLAGS_DEBUG "-g -traceback -O0 -init=snan -CB -check all")
+    set(CMAKE_Fortran_FLAGS_RELEASE "-O3")
+elseif(CMAKE_Fortran_COMPILER_ID MATCHES "Cray")
+    # https://pubs.cray.com/content/S-3901/8.5/cray-fortran-reference-manual-85
+    set(CMAKE_Fortran_FLAGS "-s real64 -N 1023 -K trap=divz,inv,ovf -cpp")
+    set(CMAKE_Fortran_FLAGS_DEBUG "-G0 -O0 -ei -R bcdps -m 0")
+    set(CMAKE_Fortran_FLAGS_RELEASE "-O3")
+elseif(CMAKE_Fortran_COMPILER_ID MATCHES "NVHPC")
+    set(CMAKE_Fortran_FLAGS "-gpu=cc75,ccall,lineinfo -cuda -cudalib=cufft -acc -mp -Minfo=accel -Mpreprocess -cpp -r8 -Mextend -Ktrap=divz,inv,ovf,fp")
+    set(CMAKE_Fortran_FLAGS_DEBUG "-g -O0 -Mbounds -Mchkstk -traceback -Minfo=all")
+    set(CMAKE_Fortran_FLAGS_RELEASE "-fast -Kieee")
+    add_definitions(-D_GPU)
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -lnvhpcwrapnvtx")
+    set(UDALES_DECOMP2D_ARGS "-DBUILD_TARGET=gpu")
+else()
+    message(FATAL_ERROR "Only GNU, Intel, and Cray Fortran compilers are supported")
+endif()
+
+#set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/findFFTW")
+configure_file(downloadFindFFTW.cmake.in findFFTW-download/CMakeLists.txt)
+execute_process(COMMAND ${CMAKE_COMMAND} -G "${CMAKE_GENERATOR}" .
+        RESULT_VARIABLE result
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/findFFTW-download )
+if(result)
+    message(FATAL_ERROR "CMake step for findFFTW failed: ${result}")
+else()
+    message("CMake step for findFFTW completed (${result}).")
+endif()
+execute_process(COMMAND ${CMAKE_COMMAND} --build .
+        RESULT_VARIABLE result
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/findFFTW-download )
+if(result)
+    message(FATAL_ERROR "Build step for findFFTW failed: ${result}")
+else()
+    message("Build step for findFFTW completed (${result}).")
+endif()
+set(findFFTW_DIR ${CMAKE_CURRENT_BINARY_DIR}/findFFTW-src)
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${findFFTW_DIR}")
+find_package(FFTW REQUIRED)
+if(CMAKE_Fortran_COMPILER_ID MATCHES "NVHPC")
+    set(FFTW_INCLUDE_DIRS /home/rfj82982/Software/opt_nvhpc2407/include)
+endif()
+message("FFTW_INCLUDE_DIRS :  (${FFTW_INCLUDE_DIRS}).")
+include_directories(${FFTW_INCLUDE_DIRS})
+
+find_package(NetCDF REQUIRED COMPONENTS F90)
+if(NETCDF_F90_INCLUDE_DIRS)
+     include_directories(BEFORE ${NETCDF_F90_INCLUDE_DIRS})
+     set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -I${NETCDF_F90_INCLUDE_DIRS}")
+     message("NetCDF F90 include directory: ${NETCDF_F90_INCLUDE_DIRS}")
+     message("NetCDF F90 lib directory: ${NETCDF_F90_LIBRARIES}")
+else()
+     message(FATAL_ERROR "NetCDF F90 include directories not found.")
+endif()
+
+file(GLOB_RECURSE src_f90 "src/*.f90")
+
+#add_subdirectory(external)
+
+#ExternalProject_Get_Property(fishpack-cmake-project binary_dir)
+#set(FISHPACK_LIBRARY ${binary_dir}/src/${CMAKE_STATIC_LIBRARY_PREFIX}fishpack_static${CMAKE_STATIC_LIBRARY_SUFFIX})
+
+#ExternalProject_Get_Property(vfftpack-cmake-project binary_dir)
+#set(VFFTPACK_LIBRARY ${binary_dir}/${CMAKE_STATIC_LIBRARY_PREFIX}vfftpack_static${CMAKE_STATIC_LIBRARY_SUFFIX})
+
+# Preconfigure DECOMP2D options
+option(DOUBLE_PRECISION "Build 2decomp_fft with double precision" ON)
+if (DOUBLE_PRECISION)
+  add_definitions("-DDOUBLE_PREC")
+endif()
+
+option(SINGLE_PRECISION_OUTPUT "Build 2decomp_fft with output in single precision" OFF)
+if (SINGLE_PRECISION_OUTPUT)
+  add_definitions("-DSAVE_SINGLE")
+endif()
+
+set(FFT_Choice "fftw3" CACHE STRING "FFT for 2decomp_fft (generic is the default)")
+set_property(CACHE FFT_Choice PROPERTY STRINGS generic fftw3)
+
+
+add_executable(u-dales ${src_f90})
+
+# Find and link DECOMP2D
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake")
+find_package(DECOMP2D REQUIRED)
+include_directories(${2decomp_INCLUDE_DIR})
+target_link_libraries(u-dales decomp2d)
+
+target_link_libraries(u-dales ${CMLIB_CMAKE_LIBRARY})
+target_link_libraries(u-dales MPI::MPI_Fortran)
+target_link_libraries(u-dales ${NETCDF_F90_LIBRARIES})
+#target_link_libraries(u-dales ${FISHPACK_LIBRARY})
+#target_link_libraries(u-dales ${VFFTPACK_LIBRARY})
+if(CMAKE_Fortran_COMPILER_ID MATCHES "NVHPC")
+    set(FFTW_LIBRARIES /home/rfj82982/Software/opt_nvhpc2407/lib/libfftw3.so;/home/rfj82982/Software/opt_nvhpc2407/lib/libfftw3_omp.so;/home/rfj82982/Software/opt_nvhpc2407/lib/libfftw3_mpi.so)
+endif()
+message("FFTW_LIBRARIES :  (${FFTW_LIBRARIES}).")
+target_link_libraries(u-dales ${FFTW_LIBRARIES})
+
+target_include_directories(u-dales PUBLIC ${FFTW_INCLUDE_DIRS})
+
+#add_dependencies(u-dales fishpack-cmake-project)
+#add_dependencies(u-dales vfftpack-cmake-project)

@@ -29,6 +29,7 @@ program DALESURBAN      !Version 48
 #if defined(_GPU)
   use cudafor
   use modcuda,           only : initCUDA, updateDevice, updateHost, checkCUDA, exitCUDA
+  use nvtx
 #endif
   use modglobal,         only : initglobal,rk3step,timeleft
   use modstartup,        only : readnamelists,init2decomp,checkinitvalues,readinitfiles,exitmodules
@@ -150,7 +151,9 @@ program DALESURBAN      !Version 48
 
     stime = MPI_Wtime()
 
+    call nvtxStartRange("Advection")
     call advection ! includes predicted pressure gradient term
+    call nvtxEndRange
 
     call shiftedPBCs
 

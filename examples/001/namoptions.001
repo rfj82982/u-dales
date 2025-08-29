@@ -1,11 +1,11 @@
 &RUN
 iexpnr       = 001
-runtime      = 21.
+runtime      = 3.
 trestart     = 20.
 dtmax        = 1.
 ladaptive    = .true.
-nprocx       = 4
-nprocy       = 2
+nprocx       = 1
+nprocy       = 1
 /
 
 &OUTPUT
@@ -24,6 +24,10 @@ jtot         = 128
 ktot         = 128
 xlen         = 64
 ylen         = 64
+/
+
+&DYNAMICS
+ipoiss       = 3
 /
 
 &INP

@@ -73,6 +73,7 @@ pushd $outdir
 
 ## execute program with mpi
 mpiexec -n $NCPU $DA_BUILD namoptions.$exp 2>&1 | tee -a run.$exp.log
+mpiexec -n $NCPU nsys profile --trace=cuda,nvtx,mpi,openacc --cuda-memory-usage=true --output=Profile  $DA_BUILD namoptions.$exp 2>&1 | tee -a run.$exp.log
 #mpirun -n $NCPU ./bind.sh $DA_BUILD namoptions.$exp 2>&1 | tee -a run.$exp.log
 #mpirun -n $NCPU $DA_BUILD namoptions.$exp 2>&1 | tee -a run.$exp.log
 
